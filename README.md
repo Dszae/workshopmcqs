@@ -2,7 +2,7 @@
 
 A browser-based MCQ learning platform for **ENME 106 Engineering Workshop**. Study chapter by chapter, practise with immediate feedback, run exam simulations, and keep revision progress locally in your browser.
 
-**Live app:** https://dszae.github.io/workshopmcqs/
+**Live app:** https://dszae.is-a.dev/workshopmcqs/
 
 ## What it includes
 
