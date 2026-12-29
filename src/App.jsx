@@ -2,7 +2,7 @@
 import { Code2, ContactRound, Globe, Moon, Sun } from 'lucide-react';
 import QuestionCard from './components/QuestionCard';
 import { chaptersConfig } from './data/mcqData';
-import { formatTime, shuffle } from './utils/helpers';
+import { cleanState, formatTime, MAX_ATTEMPTS, mergeAttempts, secondsLeft, shuffle } from './utils/helpers';
 
 const STORAGE_KEY = 'workshop_mcqs_state_v3';
 const STATE_VERSION = 3;
@@ -12,7 +12,7 @@ function readStoredState() {
   const defaults = { version: STATE_VERSION, answers: {}, bookmarks: [], review: [], theme: 'light', attempts: [] };
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && saved.version === STATE_VERSION) return { ...defaults, ...saved };
+    if (saved && saved.version === STATE_VERSION) return cleanState(saved, defaults);
     return defaults;
   } catch {
     return defaults;
@@ -62,7 +62,7 @@ export default function App() {
 
   useEffect(() => {
     if (!examTimed || timeLeft <= 0) return undefined;
-    const timer = window.setInterval(() => setExamSession((current) => current ? { ...current, timeLeft: current.timeLeft - 1 } : current), 1000);
+    const timer = window.setInterval(() => setExamSession((current) => current ? { ...current, timeLeft: secondsLeft(current.endsAt) } : current), 1000);
     return () => window.clearInterval(timer);
   }, [examTimed, timeLeft]);
 
@@ -85,7 +85,8 @@ export default function App() {
   }, [allQuestions, answers, bookmarks, chapterFilter, query, review, statusFilter, incorrectIds]);
 
   const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / QUESTIONS_PER_PAGE));
-  const visibleQuestions = filteredQuestions.slice((page - 1) * QUESTIONS_PER_PAGE, page * QUESTIONS_PER_PAGE);
+  const currentPage = Math.min(page, totalPages);
+  const visibleQuestions = filteredQuestions.slice((currentPage - 1) * QUESTIONS_PER_PAGE, currentPage * QUESTIONS_PER_PAGE);
   const chapters = chaptersConfig.map((chapter) => ({ ...chapter, questions: allQuestions.filter((question) => question.chapterId === chapter.id) }));
 
   const changeView = (nextView) => { setView(nextView); setPage(1); setQuery(''); setChapterFilter('all'); setStatusFilter('all'); };
@@ -100,7 +101,8 @@ export default function App() {
       return { ...question, options: optionOrder.map((index) => question.options[index]), correctIdx: optionOrder.indexOf(question.correctIdx) };
     });
     submitLock.current = false;
-    setExamSession({ questions: selected, answers: {}, current: 0, timed: examSetup.timed, timeLeft: examSetup.timed ? Math.max(60, Number(examSetup.minutes) * 60) : null });
+    const seconds = examSetup.timed ? Math.max(60, Number(examSetup.minutes) * 60) : null;
+    setExamSession({ questions: selected, answers: {}, current: 0, timed: examSetup.timed, timeLeft: seconds, endsAt: Date.now() + seconds * 1000 });
     setView('exam');
   };
 
@@ -112,7 +114,7 @@ export default function App() {
     const correct = attempted.filter((question) => examAnswers[question.globalId] === question.correctIdx).length;
     const result = { questions: examQuestions, answers: examAnswers, attempted: attempted.length, correct, automatic: isAutomatic, total: examQuestions.length, completedAt: new Date().toISOString() };
     setExamResult(result);
-    updateState({ attempts: [{ id: Date.now(), score: correct, total: examQuestions.length, attempted: attempted.length, accuracy: attempted.length ? Math.round((correct / attempted.length) * 100) : 0, completedAt: result.completedAt }, ...attempts].slice(0, 10) });
+    updateState({ attempts: [{ id: Date.now(), score: correct, total: examQuestions.length, attempted: attempted.length, accuracy: attempted.length ? Math.round((correct / attempted.length) * 100) : 0, completedAt: result.completedAt }, ...attempts].slice(0, MAX_ATTEMPTS) });
     setExamSession(null);
     setView('results');
   }
@@ -133,7 +135,7 @@ export default function App() {
       if (imported.version !== STATE_VERSION || !imported.answers || !Array.isArray(imported.bookmarks) || !Array.isArray(imported.review)) throw new Error('This is not a supported progress file.');
       const validAnswerEntries = Object.entries(imported.answers).filter(([id, value]) => questionIds.has(Number(id)) && Number.isInteger(value) && value >= 0 && value < (allQuestions.find((question) => question.globalId === Number(id))?.options.length || 0));
       const validIds = (values) => values.filter((id) => questionIds.has(Number(id))).map(Number);
-      updateState({ answers: { ...answers, ...Object.fromEntries(validAnswerEntries) }, bookmarks: [...new Set([...bookmarks, ...validIds(imported.bookmarks)])], review: [...new Set([...review, ...validIds(imported.review)])] });
+      updateState({ answers: { ...answers, ...Object.fromEntries(validAnswerEntries) }, bookmarks: [...new Set([...bookmarks, ...validIds(imported.bookmarks)])], review: [...new Set([...review, ...validIds(imported.review)])], attempts: mergeAttempts(attempts, imported.attempts) });
       setImportMessage(`Imported ${validAnswerEntries.length} answers and merged your saved lists.`);
     } catch (error) { setImportMessage(error.message || 'Could not import that file.'); }
   };
@@ -141,15 +143,15 @@ export default function App() {
   const resetProgress = (chapterId = 'all') => {
     if (!window.confirm(`Reset ${chapterId === 'all' ? 'all saved progress' : "this chapter's progress"}? This cannot be undone.`)) return;
     const ids = new Set(allQuestions.filter((question) => chapterId === 'all' || question.chapterId === chapterId).map((question) => question.globalId));
-    updateState({ answers: Object.fromEntries(Object.entries(answers).filter(([id]) => !ids.has(Number(id)))), bookmarks: bookmarks.filter((id) => !ids.has(id)), review: review.filter((id) => !ids.has(id)) });
+    updateState({ answers: Object.fromEntries(Object.entries(answers).filter(([id]) => !ids.has(Number(id)))), bookmarks: bookmarks.filter((id) => !ids.has(id)), review: review.filter((id) => !ids.has(id)), attempts: chapterId === 'all' ? [] : attempts });
   };
 
   const renderQuestions = (questions) => questions.length ? questions.map((question) => <QuestionCard key={question.globalId} {...question} id={question.globalId} question={question.questionText} selectedOption={answers[question.globalId] ?? null} onSelectOption={selectAnswer} isBookmarked={bookmarks.includes(question.globalId)} onToggleBookmark={(id) => toggleId('bookmarks', id)} isReview={review.includes(question.globalId)} onToggleReview={(id) => toggleId('review', id)} />) : <EmptyState title="No questions found" text="Try a different search or clear the active filters." action="Clear filters" onAction={resetFilters} />;
 
   return <div className="app-container">
     <header className="app-header"><div><p className="eyebrow">ENME 106 - Study workspace</p><h1>Engineering Workshop</h1><p className="subtitle">Practice deliberately. See what needs work next.</p></div><button className="theme-button" onClick={() => updateState({ theme: theme === 'dark' ? 'light' : 'dark' })} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>{theme === 'dark' ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}</button></header>
-    <nav className="main-nav" aria-label="Primary navigation">{[['learn', 'Learn'], ['dashboard', 'Progress'], ['revision', 'Revision'], ['setup', 'Exam practice']].map(([key, label]) => <button key={key} className={view === key || (key === 'setup' && view === 'exam') ? 'active' : ''} onClick={() => changeView(key)}>{label}</button>)}</nav>
-    {view === 'learn' && <main><section className="overview-panel"><div><p className="eyebrow">Question bank</p><h2>Build confident workshop knowledge</h2><p className="muted">{answeredCount} of {allQuestions.length} questions attempted - {correctCount} correct overall</p></div><div className="progress-track" aria-label={`${answeredCount} of ${allQuestions.length} questions attempted`}><span style={{ width: `${allQuestions.length ? (answeredCount / allQuestions.length) * 100 : 0}%` }} /></div></section><section className="filters" aria-label="Question filters"><label className="search-label">Search questions<input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Try lathe, safety, or a tool" /></label><label>Chapter<select value={chapterFilter} onChange={(event) => { setChapterFilter(event.target.value); setPage(1); }}><option value="all">All chapters</option>{chapters.map((chapter) => <option key={chapter.id} value={chapter.id}>{chapter.title}</option>)}</select></label><label>Status<select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="all">All questions</option><option value="unanswered">Unanswered</option><option value="incorrect">Needs revision</option><option value="bookmarked">Bookmarked</option><option value="review">Marked for later</option></select></label>{(query || chapterFilter !== 'all' || statusFilter !== 'all') && <button className="text-button" onClick={resetFilters}>Clear filters</button>}</section><div className="chapter-strip" aria-label="Chapter shortcuts">{chapters.map((chapter) => <button key={chapter.id} onClick={() => { setChapterFilter(chapter.id); setPage(1); }}>{chapter.title.replace('Module ', 'M')}</button>)}</div><section className="question-list">{renderQuestions(visibleQuestions)}</section>{filteredQuestions.length > 0 && <Pagination page={page} totalPages={totalPages} onChange={setPage} />}</main>}
+    <nav className="main-nav" aria-label="Primary navigation">{[['learn', 'Learn'], ['dashboard', 'Progress'], ['revision', 'Revision'], ['setup', 'Exam practice']].map(([key, label]) => <button key={key} className={view === key || (key === 'setup' && view === 'exam') ? 'active' : ''} onClick={() => changeView(key === 'setup' && examSession ? 'exam' : key)}>{label}</button>)}</nav>
+    {view === 'learn' && <main><section className="overview-panel"><div><p className="eyebrow">Question bank</p><h2>Build confident workshop knowledge</h2><p className="muted">{answeredCount} of {allQuestions.length} questions attempted - {correctCount} correct overall</p></div><div className="progress-track" aria-label={`${answeredCount} of ${allQuestions.length} questions attempted`}><span style={{ width: `${allQuestions.length ? (answeredCount / allQuestions.length) * 100 : 0}%` }} /></div></section><section className="filters" aria-label="Question filters"><label className="search-label">Search questions<input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Try lathe, safety, or a tool" /></label><label>Chapter<select value={chapterFilter} onChange={(event) => { setChapterFilter(event.target.value); setPage(1); }}><option value="all">All chapters</option>{chapters.map((chapter) => <option key={chapter.id} value={chapter.id}>{chapter.title}</option>)}</select></label><label>Status<select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option value="all">All questions</option><option value="unanswered">Unanswered</option><option value="incorrect">Needs revision</option><option value="bookmarked">Bookmarked</option><option value="review">Marked for later</option></select></label>{(query || chapterFilter !== 'all' || statusFilter !== 'all') && <button className="text-button" onClick={resetFilters}>Clear filters</button>}</section><div className="chapter-strip" aria-label="Chapter shortcuts">{chapters.map((chapter) => <button key={chapter.id} onClick={() => { setChapterFilter(chapter.id); setPage(1); }}>{chapter.title.replace('Module ', 'M')}</button>)}</div><section className="question-list">{renderQuestions(visibleQuestions)}</section>{filteredQuestions.length > 0 && <Pagination page={currentPage} totalPages={totalPages} onChange={setPage} />}</main>}
     {view === 'setup' && <ExamSetup setup={examSetup} setSetup={setExamSetup} available={allQuestions.length} chapters={chapters} onStart={startExam} />}
     {view === 'exam' && examSession && <ExamView session={examSession} setSession={setExamSession} onSubmit={() => submitExam(false)} />}
     {view === 'results' && examResult && <Results result={examResult} onRetry={() => changeView('setup')} />}
