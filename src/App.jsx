@@ -143,7 +143,7 @@ export default function App() {
   const resetProgress = (chapterId = 'all') => {
     if (!window.confirm(`Reset ${chapterId === 'all' ? 'all saved progress' : "this chapter's progress"}? This cannot be undone.`)) return;
     const ids = new Set(allQuestions.filter((question) => chapterId === 'all' || question.chapterId === chapterId).map((question) => question.globalId));
-    updateState({ answers: Object.fromEntries(Object.entries(answers).filter(([id]) => !ids.has(Number(id)))), bookmarks: bookmarks.filter((id) => !ids.has(id)), review: review.filter((id) => !ids.has(id)) });
+    updateState({ answers: Object.fromEntries(Object.entries(answers).filter(([id]) => !ids.has(Number(id)))), bookmarks: bookmarks.filter((id) => !ids.has(id)), review: review.filter((id) => !ids.has(id)), attempts: chapterId === 'all' ? [] : attempts });
   };
 
   const renderQuestions = (questions) => questions.length ? questions.map((question) => <QuestionCard key={question.globalId} {...question} id={question.globalId} question={question.questionText} selectedOption={answers[question.globalId] ?? null} onSelectOption={selectAnswer} isBookmarked={bookmarks.includes(question.globalId)} onToggleBookmark={(id) => toggleId('bookmarks', id)} isReview={review.includes(question.globalId)} onToggleReview={(id) => toggleId('review', id)} />) : <EmptyState title="No questions found" text="Try a different search or clear the active filters." action="Clear filters" onAction={resetFilters} />;
