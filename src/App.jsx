@@ -2,7 +2,7 @@
 import { Code2, ContactRound, Globe, Moon, Sun } from 'lucide-react';
 import QuestionCard from './components/QuestionCard';
 import { chaptersConfig } from './data/mcqData';
-import { formatTime, shuffle } from './utils/helpers';
+import { cleanState, formatTime, shuffle } from './utils/helpers';
 
 const STORAGE_KEY = 'workshop_mcqs_state_v3';
 const STATE_VERSION = 3;
@@ -12,7 +12,7 @@ function readStoredState() {
   const defaults = { version: STATE_VERSION, answers: {}, bookmarks: [], review: [], theme: 'light', attempts: [] };
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved && saved.version === STATE_VERSION) return { ...defaults, ...saved };
+    if (saved && saved.version === STATE_VERSION) return cleanState(saved, defaults);
     return defaults;
   } catch {
     return defaults;

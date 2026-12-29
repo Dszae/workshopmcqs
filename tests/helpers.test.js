@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatTime, shuffle } from '../src/utils/helpers.js';
+import { cleanState, formatTime, shuffle } from '../src/utils/helpers.js';
 
 test('formatTime formats seconds into mm:ss', () => {
   assert.equal(formatTime(0), '00:00');
@@ -28,4 +28,11 @@ test('shuffle preserves elements and length', () => {
 test('shuffle handles empty and single-element arrays', () => {
   assert.deepEqual(shuffle([]), []);
   assert.deepEqual(shuffle([42]), [42]);
+});
+
+test('cleanState replaces fields of the wrong type', () => {
+  const defaults = { answers: {}, bookmarks: [], review: [], attempts: [], theme: 'light' };
+  assert.deepEqual(cleanState({ answers: null, bookmarks: 'x', attempts: {}, theme: 'dark' }, defaults), { ...defaults, theme: 'dark' });
+  const good = { answers: { 1: 2 }, bookmarks: [1], review: [2], attempts: [{ id: 1 }], theme: 'dark' };
+  assert.deepEqual(cleanState(good, defaults), good);
 });
