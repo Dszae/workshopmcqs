@@ -2,7 +2,7 @@
 import { Code2, ContactRound, Globe, Moon, Sun } from 'lucide-react';
 import QuestionCard from './components/QuestionCard';
 import { chaptersConfig } from './data/mcqData';
-import { cleanState, formatTime, MAX_ATTEMPTS, mergeAttempts, shuffle } from './utils/helpers';
+import { cleanState, formatTime, MAX_ATTEMPTS, mergeAttempts, secondsLeft, shuffle } from './utils/helpers';
 
 const STORAGE_KEY = 'workshop_mcqs_state_v3';
 const STATE_VERSION = 3;
@@ -62,7 +62,7 @@ export default function App() {
 
   useEffect(() => {
     if (!examTimed || timeLeft <= 0) return undefined;
-    const timer = window.setInterval(() => setExamSession((current) => current ? { ...current, timeLeft: current.timeLeft - 1 } : current), 1000);
+    const timer = window.setInterval(() => setExamSession((current) => current ? { ...current, timeLeft: secondsLeft(current.endsAt) } : current), 1000);
     return () => window.clearInterval(timer);
   }, [examTimed, timeLeft]);
 
@@ -100,7 +100,8 @@ export default function App() {
       return { ...question, options: optionOrder.map((index) => question.options[index]), correctIdx: optionOrder.indexOf(question.correctIdx) };
     });
     submitLock.current = false;
-    setExamSession({ questions: selected, answers: {}, current: 0, timed: examSetup.timed, timeLeft: examSetup.timed ? Math.max(60, Number(examSetup.minutes) * 60) : null });
+    const seconds = examSetup.timed ? Math.max(60, Number(examSetup.minutes) * 60) : null;
+    setExamSession({ questions: selected, answers: {}, current: 0, timed: examSetup.timed, timeLeft: seconds, endsAt: Date.now() + seconds * 1000 });
     setView('exam');
   };
 

@@ -31,3 +31,7 @@ export function mergeAttempts(current, imported) {
   const byId = new Map([...valid, ...current].map((item) => [item.id, item]));
   return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, MAX_ATTEMPTS);
 }
+
+export function secondsLeft(endsAt, now = Date.now()) {
+  return Math.max(0, Math.ceil((endsAt - now) / 1000));
+}

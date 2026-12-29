@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanState, formatTime, mergeAttempts, shuffle } from '../src/utils/helpers.js';
+import { cleanState, formatTime, mergeAttempts, secondsLeft, shuffle } from '../src/utils/helpers.js';
 
 test('formatTime formats seconds into mm:ss', () => {
   assert.equal(formatTime(0), '00:00');
@@ -42,4 +42,10 @@ test('mergeAttempts adds imported attempts once, newest first', () => {
   assert.deepEqual(mergeAttempts([attempt(3)], [attempt(1), attempt(3), null, { id: 'x' }]).map((item) => item.id), [3, 1]);
   assert.deepEqual(mergeAttempts([attempt(3)], undefined), [attempt(3)]);
   assert.equal(mergeAttempts([], Array.from({ length: 15 }, (_, id) => attempt(id))).length, 10);
+});
+
+test('secondsLeft follows the clock and stops at zero', () => {
+  assert.equal(secondsLeft(60000, 0), 60);
+  assert.equal(secondsLeft(60000, 45500), 15);
+  assert.equal(secondsLeft(60000, 90000), 0);
 });
