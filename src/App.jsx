@@ -2,7 +2,7 @@
 import { Code2, ContactRound, Globe, Moon, Sun } from 'lucide-react';
 import QuestionCard from './components/QuestionCard';
 import { chaptersConfig } from './data/mcqData';
-import { cleanState, formatTime, shuffle } from './utils/helpers';
+import { cleanState, formatTime, MAX_ATTEMPTS, mergeAttempts, shuffle } from './utils/helpers';
 
 const STORAGE_KEY = 'workshop_mcqs_state_v3';
 const STATE_VERSION = 3;
@@ -112,7 +112,7 @@ export default function App() {
     const correct = attempted.filter((question) => examAnswers[question.globalId] === question.correctIdx).length;
     const result = { questions: examQuestions, answers: examAnswers, attempted: attempted.length, correct, automatic: isAutomatic, total: examQuestions.length, completedAt: new Date().toISOString() };
     setExamResult(result);
-    updateState({ attempts: [{ id: Date.now(), score: correct, total: examQuestions.length, attempted: attempted.length, accuracy: attempted.length ? Math.round((correct / attempted.length) * 100) : 0, completedAt: result.completedAt }, ...attempts].slice(0, 10) });
+    updateState({ attempts: [{ id: Date.now(), score: correct, total: examQuestions.length, attempted: attempted.length, accuracy: attempted.length ? Math.round((correct / attempted.length) * 100) : 0, completedAt: result.completedAt }, ...attempts].slice(0, MAX_ATTEMPTS) });
     setExamSession(null);
     setView('results');
   }
@@ -133,7 +133,7 @@ export default function App() {
       if (imported.version !== STATE_VERSION || !imported.answers || !Array.isArray(imported.bookmarks) || !Array.isArray(imported.review)) throw new Error('This is not a supported progress file.');
       const validAnswerEntries = Object.entries(imported.answers).filter(([id, value]) => questionIds.has(Number(id)) && Number.isInteger(value) && value >= 0 && value < (allQuestions.find((question) => question.globalId === Number(id))?.options.length || 0));
       const validIds = (values) => values.filter((id) => questionIds.has(Number(id))).map(Number);
-      updateState({ answers: { ...answers, ...Object.fromEntries(validAnswerEntries) }, bookmarks: [...new Set([...bookmarks, ...validIds(imported.bookmarks)])], review: [...new Set([...review, ...validIds(imported.review)])] });
+      updateState({ answers: { ...answers, ...Object.fromEntries(validAnswerEntries) }, bookmarks: [...new Set([...bookmarks, ...validIds(imported.bookmarks)])], review: [...new Set([...review, ...validIds(imported.review)])], attempts: mergeAttempts(attempts, imported.attempts) });
       setImportMessage(`Imported ${validAnswerEntries.length} answers and merged your saved lists.`);
     } catch (error) { setImportMessage(error.message || 'Could not import that file.'); }
   };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanState, formatTime, shuffle } from '../src/utils/helpers.js';
+import { cleanState, formatTime, mergeAttempts, shuffle } from '../src/utils/helpers.js';
 
 test('formatTime formats seconds into mm:ss', () => {
   assert.equal(formatTime(0), '00:00');
@@ -35,4 +35,11 @@ test('cleanState replaces fields of the wrong type', () => {
   assert.deepEqual(cleanState({ answers: null, bookmarks: 'x', attempts: {}, theme: 'dark' }, defaults), { ...defaults, theme: 'dark' });
   const good = { answers: { 1: 2 }, bookmarks: [1], review: [2], attempts: [{ id: 1 }], theme: 'dark' };
   assert.deepEqual(cleanState(good, defaults), good);
+});
+
+test('mergeAttempts adds imported attempts once, newest first', () => {
+  const attempt = (id) => ({ id, score: 1, total: 2, attempted: 2, accuracy: 50 });
+  assert.deepEqual(mergeAttempts([attempt(3)], [attempt(1), attempt(3), null, { id: 'x' }]).map((item) => item.id), [3, 1]);
+  assert.deepEqual(mergeAttempts([attempt(3)], undefined), [attempt(3)]);
+  assert.equal(mergeAttempts([], Array.from({ length: 15 }, (_, id) => attempt(id))).length, 10);
 });

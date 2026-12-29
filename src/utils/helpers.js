@@ -22,3 +22,12 @@ export function cleanState(saved, defaults) {
   for (const key of ['bookmarks', 'review', 'attempts']) if (!Array.isArray(state[key])) state[key] = defaults[key];
   return state;
 }
+
+export const MAX_ATTEMPTS = 10;
+
+// Newest first. The id is the time an attempt was submitted, so a repeated import adds nothing.
+export function mergeAttempts(current, imported) {
+  const valid = (Array.isArray(imported) ? imported : []).filter((item) => item && [item.id, item.score, item.total, item.attempted, item.accuracy].every(Number.isFinite));
+  const byId = new Map([...valid, ...current].map((item) => [item.id, item]));
+  return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, MAX_ATTEMPTS);
+}
